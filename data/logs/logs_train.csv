@@ -1,0 +1,16 @@
+text,label
+Routine check completed successfully,NORMAL
+Machine operating within parameters,NORMAL
+System running smoothly,NORMAL
+Temperature slightly high but acceptable,NORMAL
+Lubrication levels normal,NORMAL
+Temperature exceeded threshold,WARNING
+Vibration levels rising above normal,WARNING
+Minor oil leakage detected,WARNING
+Maintenance required soon,WARNING
+Pump failure detected,FAILURE
+Motor stopped unexpectedly,FAILURE
+Overheating detected in gearbox,FAILURE
+Sensor anomaly detected,FAILURE
+Critical failure in conveyor belt,FAILURE
+Emergency shutdown activated,FAILURE

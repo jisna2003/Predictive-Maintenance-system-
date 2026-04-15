@@ -1,0 +1,1 @@
+WARNING: Temperature exceeded threshold

@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+
+<title>Predictive Maintenance Dashboard</title>
+
+<script src="https://cdn.socket.io/4.0.1/socket.io.min.js"></script>
+
+<style>
+
+body{
+font-family:Arial;
+background:#0f172a;
+color:white;
+margin:0;
+display:flex;
+}
+
+.alertBar{
+position:fixed;
+top:-80px;
+left:0;
+width:100%;
+padding:20px;
+text-align:center;
+font-size:20px;
+font-weight:bold;
+transition:0.5s;
+z-index:999;
+}
+
+.alert_warning{
+background:#facc15;
+color:black;
+}
+
+.alert_failure{
+background:#dc2626;
+color:white;
+}
+
+.sidebar{
+width:300px;
+background:#020617;
+padding:20px;
+height:100vh;
+overflow-y:auto;
+}
+
+.sidebar h2{
+text-align:center;
+}
+
+.sidebar button{
+width:100%;
+padding:10px;
+margin:10px 0;
+background:#2563eb;
+border:none;
+color:white;
+cursor:pointer;
+}
+
+.main{
+flex:1;
+text-align:center;
+padding:20px;
+}
+
+.card{
+width:420px;
+margin:30px auto;
+padding:30px;
+border-radius:12px;
+transition:0.5s;
+}
+
+.normal{background:#16a34a;}
+.warning{background:#facc15;color:black;}
+.failure{background:#dc2626;}
+
+.status{
+font-size:35px;
+font-weight:bold;
+margin:20px 0;
+}
+
+.history_item{
+background:#1e293b;
+padding:10px;
+margin:10px 0;
+border-radius:6px;
+font-size:14px;
+}
+
+/* -------- MANUAL UI -------- */
+
+.manual-card{
+width:420px;
+margin:30px auto;
+padding:25px;
+background:#1e293b;
+border-radius:12px;
+}
+
+.input-group{
+margin:10px 0;
+text-align:left;
+}
+
+.input-group input{
+width:100%;
+padding:8px;
+border-radius:6px;
+border:none;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<div id="alertBar" class="alertBar">
+<span id="alertText"></span>
+</div>
+
+<!-- SIDEBAR -->
+
+<div class="sidebar">
+
+<h2>Dashboard Menu</h2>
+
+<button onclick="showDashboard()">🏠 Dashboard</button>
+<button onclick="showManual()">🧪 Manual Prediction</button>
+
+<button onclick="loadHistory()">Whole History</button>
+
+<h3>Search</h3>
+
+<input type="date" id="date">
+<input type="time" id="time">
+
+<button onclick="searchData()">Search</button>
+
+<div id="history_list"></div>
+
+</div>
+
+<!-- MAIN PANEL -->
+
+<div class="main">
+
+<!-- DASHBOARD -->
+<div id="dashboard-section">
+
+<h1>Machine Health Monitoring</h1>
+
+<div id="card" class="card">
+
+<p>Time: <span id="time_live">Waiting...</span></p>
+
+<h3>Machine: <span id="machine_id">-</span></h3>
+
+<div class="status">
+Status: <span id="prediction">Waiting...</span>
+</div>
+
+<p>Severity: <span id="severity">-</span></p>
+
+<p>Recommendation: <span id="recommendation">-</span></p>
+
+<h3>Explainable AI</h3>
+
+<div id="sensor_explain"></div>
+
+<br>
+
+<b>Image Analysis:</b>
+<div id="image_explain"></div>
+
+<br>
+
+<b>Log Analysis:</b>
+<div id="log_explain"></div>
+
+</div>
+
+</div>
+
+<!-- MANUAL SECTION -->
+<div id="manual-section" style="display:none;">
+
+<div class="manual-card">
+
+<h2>🧪 Manual Sensor Prediction</h2>
+
+<div class="input-group">
+<input type="number" id="tool_wear" placeholder="Tool Wear">
+</div>
+
+<div class="input-group">
+<input type="number" id="air_temp" placeholder="Air Temperature">
+</div>
+
+<div class="input-group">
+<input type="number" id="process_temp" placeholder="Process Temperature">
+</div>
+
+<div class="input-group">
+<input type="number" id="rpm" placeholder="Rotational Speed">
+</div>
+
+<div class="input-group">
+<input type="number" id="torque" placeholder="Torque">
+</div>
+
+<button onclick="predictManual()">🔍 Predict</button>
+
+<h3 id="manual-result"></h3>
+
+<div id="manual-explanation"></div>
+
+</div>
+
+</div>
+
+</div>
+
+<audio id="alarm" loop>
+<source src="https://actions.google.com/sounds/v1/alarms/alarm_clock.ogg">
+</audio>
+
+<script>
+
+/* ---------- PAGE SWITCH ---------- */
+
+function showDashboard(){
+document.getElementById("dashboard-section").style.display="block";
+document.getElementById("manual-section").style.display="none";
+}
+
+function showManual(){
+document.getElementById("dashboard-section").style.display="none";
+document.getElementById("manual-section").style.display="block";
+}
+
+/* ---------- ALERT ---------- */
+
+function showAlert(message,type){
+
+var bar=document.getElementById("alertBar")
+var text=document.getElementById("alertText")
+
+text.innerHTML=message
+
+bar.classList.remove("alert_warning","alert_failure")
+
+if(type=="warning"){
+bar.classList.add("alert_warning")
+}
+
+if(type=="failure"){
+bar.classList.add("alert_failure")
+}
+
+bar.style.top="0"
+
+setTimeout(function(){
+bar.style.top="-80px"
+},5000)
+
+}
+
+/* ---------- SOCKET ---------- */
+
+var socket = io()
+var alarm = document.getElementById("alarm")
+
+socket.on('new_prediction', function(data){
+
+document.getElementById("time_live").innerHTML = data.time
+document.getElementById("machine_id").innerHTML = data.machine_id
+document.getElementById("prediction").innerHTML = data.prediction
+document.getElementById("severity").innerHTML = data.severity
+document.getElementById("recommendation").innerHTML = data.recommendation
+
+document.getElementById("image_explain").innerHTML = data.image
+document.getElementById("log_explain").innerHTML = data.log
+
+let sensorHTML=""
+
+if(data.sensor){
+for(let key in data.sensor){
+sensorHTML += key + " → " + data.sensor[key] + "<br>"
+}
+}
+
+document.getElementById("sensor_explain").innerHTML = sensorHTML
+
+var card=document.getElementById("card")
+
+card.classList.remove("normal","warning","failure")
+
+if(data.prediction=="NORMAL"){
+card.classList.add("normal")
+alarm.pause()
+alarm.currentTime = 0
+}
+
+else if(data.prediction=="WARNING"){
+card.classList.add("warning")
+showAlert("Warning detected on " + data.machine_id, "warning")
+alarm.play()
+}
+
+else if(data.prediction=="FAILURE"){
+card.classList.add("failure")
+showAlert("Critical failure detected on " + data.machine_id, "failure")
+alarm.play()
+}
+
+})
+
+/* ---------- MANUAL PREDICTION ---------- */
+
+function predictManual(){
+
+let data = {
+tool_wear: document.getElementById("tool_wear").value,
+air_temp: document.getElementById("air_temp").value,
+process_temp: document.getElementById("process_temp").value,
+rpm: document.getElementById("rpm").value,
+torque: document.getElementById("torque").value
+};
+
+fetch("/manual_predict",{
+method:"POST",
+headers:{"Content-Type":"application/json"},
+body:JSON.stringify(data)
+})
+.then(res=>res.json())
+.then(result=>{
+
+document.getElementById("manual-result").innerHTML =
+"Prediction: " + result.prediction + " | Severity: " + result.severity;
+
+let expHTML = "<b>Explainable AI:</b><br>";
+
+// Sensor explanation
+if(result.sensor){
+for(let key in result.sensor){
+expHTML += key + " → " + result.sensor[key] + "<br>";
+}
+}
+
+// Image & Log
+expHTML += "<br><b>Image:</b> " + result.image + "<br>";
+expHTML += "<b>Log:</b> " + result.log;
+
+document.getElementById("manual-explanation").innerHTML = expHTML;
+
+})
+
+}
+
+/* ---------- HISTORY ---------- */
+
+function loadHistory(){
+
+fetch("/history")
+.then(res=>res.json())
+.then(data=>{
+
+var box=document.getElementById("history_list")
+box.innerHTML=""
+
+data.forEach(function(row){
+
+box.innerHTML+=`
+<div class="history_item">
+<b>${row.machine}</b><br>
+Time: ${row.time}<br>
+Prediction: ${row.prediction}<br>
+Severity: ${row.severity}
+</div>`
+
+})
+
+})
+
+}
+
+/* ---------- SEARCH ---------- */
+
+function searchData(){
+
+var d=document.getElementById("date").value
+var t=document.getElementById("time").value
+
+fetch(`/search?date=${d}&time=${t}`)
+.then(res=>res.json())
+.then(data=>{
+
+var box=document.getElementById("history_list")
+box.innerHTML=""
+
+data.forEach(function(row){
+
+box.innerHTML+=`
+<div class="history_item">
+<b>${row[0]}</b><br>
+Prediction: ${row[2]}<br>
+Severity: ${row[3]}<br>
+Action: ${row[4]}
+</div>`
+
+})
+
+})
+
+}
+
+</script>
+
+</body>
+</html>
